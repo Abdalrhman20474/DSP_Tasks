@@ -17,6 +17,8 @@ from freq_window import FrequencyWindow
 from time_domain import (moving_average, first_derivative, second_derivative,
                          shift_signal, fold_signal, shift_folded,remove_dc_time, convolve)
 
+from correlation import normalized_cross_correlation                         
+
 
 
 
@@ -88,6 +90,16 @@ class SignalApp(tk.Tk):
         td.add_command(label="Remove DC Component", command=self.on_remove_dc_time)
         td.add_command(label="Convolution...", command=self.on_convolve)
         menubar.add_cascade(label="Time Domain", menu=td)
+
+
+
+
+        corr = tk.Menu(menubar, tearoff=0)
+        corr.add_command(label="Normalized Cross-Correlation...", command=self.on_cross_correlation)
+        corr.add_command(label="Normalized Autocorrelation...", command=self.on_autocorrelation)
+        corr.add_separator()
+        corr.add_command(label="Time Delay Analysis...", command=self.on_time_delay)
+        menubar.add_cascade(label="Correlation", menu=corr)
 
         self.config(menu=menubar)
 
@@ -498,3 +510,71 @@ class SignalApp(tk.Tk):
             messagebox.showerror("Convolution", str(e))
             return
         self._show_td(chosen[0], result)        
+
+
+
+
+
+
+
+
+
+        # ---------------- Correlation ----------------
+    def _show_corr(self, source, result):
+        """Input on the top plot, correlation result on the bottom plot."""
+        self.top_var.set(source.name)
+        self.bottom_var.set(result.name)
+        self._redraw()
+
+    def _pick_exactly_two(self, title):
+        """Let the user select exactly two signals; return them or None."""
+        chosen = self._pick_signals(title, multiple=True)
+        if not chosen:
+            return None
+        if len(chosen) != 2:
+            messagebox.showwarning(title, "Select exactly two signals.")
+            return None
+        return chosen
+
+    def on_cross_correlation(self):
+        chosen = self._pick_exactly_two("Normalized Cross-Correlation")
+        if chosen is None:
+            return
+        try:
+            result = self._store(normalized_cross_correlation(chosen[0], chosen[1]))
+        except ValueError as e:
+            messagebox.showerror("Normalized Cross-Correlation", str(e))
+            return
+        self._show_corr(chosen[0], result)
+
+    def on_autocorrelation(self):
+        chosen = self._pick_signals("Normalized Autocorrelation", multiple=False)
+        if not chosen:
+            return
+        try:
+            result = self._store(normalized_cross_correlation(chosen[0]))
+        except ValueError as e:
+            messagebox.showerror("Normalized Autocorrelation", str(e))
+            return
+        self._show_corr(chosen[0], result)
+
+    def on_time_delay(self):
+        chosen = self._pick_exactly_two("Time Delay Analysis")
+        if chosen is None:
+            return
+        ts = simpledialog.askfloat("Time Delay Analysis", "Sampling period Ts (seconds):",
+                                   parent=self, minvalue=0.0)
+        if ts is None:
+            return
+        try:
+            corr, lag, delay = time_delay_analysis(chosen[0], chosen[1], ts)
+        except ValueError as e:
+            messagebox.showerror("Time Delay Analysis", str(e))
+            return
+        result = self._store(corr)
+        self._show_corr(chosen[0], result)
+        messagebox.showinfo("Time Delay Analysis",
+                            f"Peak correlation = {corr.amplitudes[lag]:.4f}\n"
+                            f"Lag = {lag} samples\n"
+                            f"Delay = {delay:g} seconds\n\n"
+                            f"(the second signal is the first one delayed by this amount)")    
