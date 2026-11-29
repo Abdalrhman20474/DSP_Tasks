@@ -35,3 +35,22 @@ def normalized_cross_correlation(a, b=None):
     return Signal(0, int(both_periodic), list(range(length)), out, name=name)
 
 
+############### Farouk Part #################
+
+
+def time_delay_analysis(a, b, ts):
+    """Estimate the time delay between two periodic signals given sampling period Ts.
+
+    Computes the normalized cross-correlation between `a` and `b`, locates the lag
+    where |correlation| reaches its maximum, and computes delay = lag * ts.
+    Returns (corr_signal, lag, delay).
+    """
+    if ts is None or ts <= 0:
+        raise ValueError("Sampling period Ts must be greater than 0.")
+    corr = normalized_cross_correlation(a, b)
+    lag = max(range(len(corr.amplitudes)), key=lambda i: abs(corr.amplitudes[i]))
+    delay = lag * ts
+    return corr, lag, delay
+
+
+

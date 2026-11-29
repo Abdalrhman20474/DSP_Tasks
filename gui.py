@@ -17,7 +17,7 @@ from freq_window import FrequencyWindow
 from time_domain import (moving_average, first_derivative, second_derivative,
                          shift_signal, fold_signal, shift_folded,remove_dc_time, convolve)
 
-from correlation import normalized_cross_correlation                         
+from correlation import normalized_cross_correlation, time_delay_analysis
 
 
 
