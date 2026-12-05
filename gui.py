@@ -21,6 +21,9 @@ from correlation import normalized_cross_correlation, time_delay_analysis
 
 
 
+from fir import design_fir, apply_filter, save_coefficients, FILTER_TYPES
+
+
 
 NONE = "(none)"
 
@@ -89,6 +92,8 @@ class SignalApp(tk.Tk):
         td.add_separator()
         td.add_command(label="Remove DC Component", command=self.on_remove_dc_time)
         td.add_command(label="Convolution...", command=self.on_convolve)
+        td.add_separator()
+        td.add_command(label="FIR Filter...", command=self.on_fir_filter)
         menubar.add_cascade(label="Time Domain", menu=td)
 
 
@@ -578,3 +583,105 @@ class SignalApp(tk.Tk):
                             f"Lag = {lag} samples\n"
                             f"Delay = {delay:g} seconds\n\n"
                             f"(the second signal is the first one delayed by this amount)")    
+
+
+
+#FIR
+    # ---------------- FIR filtering ----------------
+    def _show_fir(self, source, result):
+        """Input on the top plot, filtered signal on the bottom plot."""
+        self.top_var.set(source.name)
+        self.bottom_var.set(result.name)
+        self._redraw()
+
+    def _ask_fir_params(self):
+        """Dialog for the filter specifications. Returns a dict for design_fir, or None."""
+        win = tk.Toplevel(self)
+        win.title("FIR Filter Specifications")
+        win.transient(self)
+        win.grab_set()
+        win.resizable(False, False)
+
+        type_var = tk.StringVar(value=FILTER_TYPES[0])
+        ttk.Label(win, text="Filter type:").grid(row=0, column=0, sticky="w", padx=10, pady=(10, 4))
+        type_box = ttk.Combobox(win, textvariable=type_var, values=FILTER_TYPES,
+                                state="readonly", width=18)
+        type_box.grid(row=0, column=1, padx=10, pady=(10, 4))
+
+        rows = (("fs", "Sampling frequency Fs (Hz):"),
+                ("stop_attenuation", "Stop-band attenuation (dB):"),
+                ("transition_band", "Transition band (Hz):"),
+                ("fc", "Cut-off frequency FC (Hz):"),
+                ("f1", "F1 (Hz):"),
+                ("f2", "F2 (Hz):"))
+        fields = {}
+        for r, (key, label) in enumerate(rows, start=1):
+            ttk.Label(win, text=label).grid(row=r, column=0, sticky="w", padx=10, pady=4)
+            var = tk.StringVar()
+            entry = ttk.Entry(win, textvariable=var, width=20)
+            entry.grid(row=r, column=1, padx=10, pady=4)
+            fields[key] = (var, entry)
+
+        def is_band():
+            return type_var.get() in ("Band pass", "Band stop")
+
+        def update_fields(event=None):
+            fields["fc"][1].configure(state="disabled" if is_band() else "normal")
+            for key in ("f1", "f2"):
+                fields[key][1].configure(state="normal" if is_band() else "disabled")
+
+        type_box.bind("<<ComboboxSelected>>", update_fields)
+        update_fields()
+
+        result = {}
+
+        def ok():
+            keys = ["fs", "stop_attenuation", "transition_band"]
+            keys += ["f1", "f2"] if is_band() else ["fc"]
+            spec = {"filter_type": type_var.get()}
+            try:
+                for key in keys:
+                    spec[key] = float(fields[key][0].get())
+            except ValueError:
+                messagebox.showerror("FIR Filter", "Please enter a number in every enabled field.",
+                                     parent=win)
+                return
+            result.update(spec)
+            win.destroy()
+
+        buttons = ttk.Frame(win)
+        buttons.grid(row=len(rows) + 1, column=0, columnspan=2, pady=10)
+        ttk.Button(buttons, text="OK", command=ok).pack(side="left", padx=6)
+        ttk.Button(buttons, text="Cancel", command=win.destroy).pack(side="left", padx=6)
+
+        self.wait_window(win)
+        return result or None
+
+    def on_fir_filter(self):
+        chosen = self._pick_signals("FIR Filter", multiple=False)
+        if not chosen:
+            return
+        spec = self._ask_fir_params()
+        if spec is None:
+            return
+        try:
+            h, window_name, length = design_fir(**spec)
+            filtered = apply_filter(chosen[0], h)
+        except ValueError as e:
+            messagebox.showerror("FIR Filter", str(e))
+            return
+        self._store(h)                          # the coefficients, selectable in the dropdowns
+        filtered = self._store(filtered)
+        self._show_fir(chosen[0], filtered)
+
+        messagebox.showinfo("FIR Filter",
+                            f"Window: {window_name}\nNumber of coefficients N = {length}\n\n"
+                            f"Next: choose where to save the coefficients.")
+        path = filedialog.asksaveasfilename(
+            title="Save filter coefficients", defaultextension=".txt",
+            filetypes=[("Text files", "*.txt"), ("All files", "*.*")])
+        if path:
+            try:
+                save_coefficients(h, path)
+            except OSError as e:
+                messagebox.showerror("FIR Filter", f"Could not save the file:\n{e}")
