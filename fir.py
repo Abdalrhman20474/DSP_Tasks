@@ -128,3 +128,56 @@ def design_fir(filter_type, fs, stop_attenuation, transition_band, fc=None, f1=N
               for n in indices]
     h = Signal(0, 0, indices, coeffs, name=f"FIR {filter_type} h(n)")
     return h, name, length
+
+
+############### Farouk Part #################
+
+
+def apply_filter(signal, h):
+    """Apply FIR filter h(n) to input time-domain signal x(n) via convolution."""
+    filtered = convolve(signal, h)
+    filtered.name = f"Filtered({signal.name}, {h.name})"
+    return filtered
+
+
+def save_coefficients(h, path):
+    """Save FIR filter coefficients h(n) to a text file in standard DSP format."""
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(f"{h.signal_type}\n")
+        f.write(f"{h.is_periodic}\n")
+        f.write(f"{len(h.amplitudes)}\n")
+        for idx, coeff in zip(h.indices, h.amplitudes):
+            f.write(f"{int(idx)} {coeff}\n")
+
+
+def read_filter_specs(path):
+    """Read a 'Filter Specifications.txt' file into a dict ready for design_fir(**spec)."""
+    key_map = {
+        "filtertype": "filter_type",
+        "fs": "fs",
+        "stopbandattenuation": "stop_attenuation",
+        "transitionband": "transition_band",
+        "fc": "fc",
+        "f1": "f1",
+        "f2": "f2",
+    }
+    spec = {}
+    with open(path, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or "=" not in line:
+                continue
+            raw_key, raw_val = line.split("=", 1)
+            norm_key = raw_key.strip().lower()
+            val = raw_val.strip()
+            if norm_key not in key_map:
+                continue
+            mapped = key_map[norm_key]
+            spec[mapped] = val if mapped == "filter_type" else float(val)
+
+    required = ("filter_type", "fs", "stop_attenuation", "transition_band")
+    missing = [k for k in required if k not in spec]
+    if missing:
+        raise ValueError(f"Missing filter specification fields in '{path}': {', '.join(missing)}")
+    return spec
+
